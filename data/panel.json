@@ -398,11 +398,44 @@
      "name": "Items",
      "items": [
       {
+       "id": "give_list",
+       "label": "Item List",
+       "type": "select",
+       "icon": "captain",
+       "desc": "All 5618 item records of the game by name. Open the list and type in the filter to search (for example gem, runegem or boost), pick one, then press Give Selected Item. Not every record is a real inventory item: some do nothing when given.",
+       "action": {
+        "kind": "bridge",
+        "options": {
+         "cmd": "SOW.ARMY_LISTS",
+         "args": {
+          "list": "items"
+         },
+         "field": "text"
+        }
+       }
+      },
+      {
+       "id": "give_list_btn",
+       "label": "Give Selected Item",
+       "type": "button",
+       "icon": "captain",
+       "desc": "Gives one of the item picked in Item List, through the game's own AddItem.",
+       "action": {
+        "kind": "bridge",
+        "cmd": "SOW.ITEM_ADD",
+        "args": {
+         "name": "{@give_list}",
+         "count": 1
+        },
+        "quiet": false
+       }
+      },
+      {
        "id": "give_item",
        "label": "Give Item",
        "type": "input",
        "icon": "captain",
-       "desc": "Any of the game's 5618 item records by exact name, e.g. Gem_Blade_5Wondrous, Runegem_Red_Dmg_5Wondrous, Runegem_Green_Health_5Wondrous, Runegem_White_Resource_5Wondrous, XP_Boost, SkillPoint. Full list: research\\db\\Inventory_Items.txt",
+       "desc": "Any of the game's 5618 item records by exact name, e.g. Gem_Blade_5Wondrous, Runegem_Red_Dmg_5Wondrous, Runegem_Green_Health_5Wondrous, Runegem_White_Resource_5Wondrous, XP_Boost, SkillPoint. Item List above has every name.",
        "action": {
         "kind": "bridge",
         "cmd": "SOW.ITEM_ADD",

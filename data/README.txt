@@ -26,7 +26,7 @@ WHAT IT CAN DO
 Player     Infinite Health, No Summon Cooldown, Heal Now, Infinite Focus / Might / Elf Shot / Elven Rage,
            Might Never Drains, Elven Rage Refills After Use,
            Wraith Chain: chain without aiming, no slow-motion, fast chain.
-Skills     Level, Skill Points, Mirian, Give Item, Choose Multiple Skills, Unlock All Skills in the Menu,
+Skills     Level, Skill Points, Mirian, Give Item (with a searchable list of every item), Choose Multiple Skills, Unlock All Skills in the Menu,
            Activate All Upgrades, Raise the Dead (Dark Talion) + Raise Enemy Captains,
            Prestige for every gear slot.
 Gear       Edit any item: level, effects (add / replace / remove, values), look (transmog with preview),

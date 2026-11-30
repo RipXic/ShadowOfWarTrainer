@@ -66,6 +66,7 @@ struct Item {
     ULONGLONG live_after = 0;   // ignore getter values reported before this (the action is still on its way to the game)
     ULONGLONG last_vlog = 0;    // last "[option] .. value" log line (locked values are re-sent often: at most one per 5 s)
     std::vector<std::string> options;   // 'select' items
+    std::string opts_src;       // the newline list 'options' was split from (re-split only when it changes)
     std::string live_str;       // cvar items: value cached by the main-thread tick
     bool live_ok = false;
 };
@@ -1017,6 +1018,30 @@ static void select_pick(Item& it, size_t oi) {
         code = resolve_refs(code); post_main([code]() { lua_exec(code, false); });
     }
 }
+// Live select options (newline list from the game): split again only when the list changed (the Give Item list
+// has 5600+ entries, too many to re-split every frame).
+static void select_options(Item& it, const std::string& ol) {
+    if (ol == it.opts_src && !it.options.empty()) return;
+    it.opts_src = ol; it.options.clear(); size_t p = 0;
+    while (p < ol.size()) { size_t q = ol.find('\n', p); if (q == std::string::npos) q = ol.size(); if (q > p) it.options.push_back(ol.substr(p, q - p)); p = q + 1; }
+}
+// Entries of an open selection list, filtered by the typed text; only the rows in view are drawn (clipper).
+static void select_entries(Item& it, const char* filter, const std::string& shown, float listW) {
+    const std::string f = lower_utf8(filter);
+    static std::vector<int> idx; idx.clear();
+    for (size_t oi = 0; oi < it.options.size(); ++oi) {
+        if (!f.empty() && lower_utf8(it.options[oi] + " " + tr(it.options[oi])).find(f) == std::string::npos) continue;
+        idx.push_back((int)oi);
+    }
+    ImGuiListClipper clip; clip.Begin((int)idx.size());
+    while (clip.Step()) for (int r = clip.DisplayStart; r < clip.DisplayEnd; ++r) {
+        const size_t oi = (size_t)idx[r]; const std::string o = it.options[oi];
+        ImGui::PushID((int)oi);
+        if (ImGui::Selectable(tr(o).c_str(), o == shown)) select_pick(it, oi);
+        combo_item_tip(tr(o).c_str(), listW);
+        ImGui::PopID();
+    }
+}
 
 /* HOME2_2026_11_06 */
 static void home_group(const char* title, const char* text) {
@@ -1220,7 +1245,7 @@ static void draw_item(Item& it) {
     } else if (it.type == "select") {
         ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - ctrl_w);
         ImGui::SetNextItemWidth(ctrl_w);
-        if (a.contains("options")) { std::string ol; if (live_value(a, it.id + "#opts", ol)) { it.options.clear(); size_t p = 0; while (p < ol.size()) { size_t q = ol.find('\n', p); if (q == std::string::npos) q = ol.size(); if (q > p) it.options.push_back(ol.substr(p, q - p)); p = q + 1; } } }
+        if (a.contains("options")) { std::string ol; if (live_value(a, it.id + "#opts", ol)) select_options(it, ol); }
         const char* shown = (a.contains("get") && it.live_ok && !it.live_str.empty()) ? it.live_str.c_str() : it.text;
         const float listW = std::max(ctrl_w, ImGui::GetWindowContentRegionMax().x - ImGui::GetWindowContentRegionMin().x);
         combo_width(listW);
@@ -1229,16 +1254,7 @@ static void draw_item(Item& it) {
             if (ImGui::IsWindowAppearing()) { filter[0] = 0; ImGui::SetKeyboardFocusHere(); }
             ImGui::SetNextItemWidth(-1);
             ImGui::InputTextWithHint("##flt", tr("filter..."), filter, sizeof filter);
-            const std::string f = lower_utf8(filter);
-            for (size_t oi = 0; oi < it.options.size(); ++oi) {
-                const std::string& o = it.options[oi];
-                const std::string lo = f.empty() ? std::string() : lower_utf8(o + " " + tr(o));
-                if (!f.empty() && lo.find(f) == std::string::npos) continue;
-                ImGui::PushID((int)oi);
-                if (ImGui::Selectable(tr(o).c_str(), o == shown)) select_pick(it, oi);
-                combo_item_tip(tr(o).c_str(), listW);
-                ImGui::PopID();
-            }
+            select_entries(it, filter, shown, listW);
             ImGui::EndCombo();
         }
     } else if (it.type == "text") {
@@ -1427,7 +1443,7 @@ static void draw_item_skin(Item& it) {
         }
         ctrl_l = fa.x - 12 * K;
     } else if (it.type == "select") {
-        if (a.contains("options")) { std::string ol; if (live_value(a, it.id + "#opts", ol)) { it.options.clear(); size_t pp = 0; while (pp < ol.size()) { size_t q = ol.find('\n', pp); if (q == std::string::npos) q = ol.size(); if (q > pp) it.options.push_back(ol.substr(pp, q - pp)); pp = q + 1; } } }
+        if (a.contains("options")) { std::string ol; if (live_value(a, it.id + "#opts", ol)) select_options(it, ol); }
         const char* shown = (a.contains("get") && it.live_ok && !it.live_str.empty()) ? it.live_str.c_str() : it.text;
         const float vw = std::min(std::max(L("valbox_w", 200) * 1.5f, w * .42f), w * .6f), vh = 26 * K, cap = 30 * K;
         const ImVec2 va(cr - vw, top + (rh1 - vh) * .5f), vb(cr, va.y + vh);
@@ -1459,15 +1475,7 @@ static void draw_item_skin(Item& it) {
             if (ImGui::IsWindowAppearing()) { filter[0] = 0; ImGui::SetKeyboardFocusHere(); }
             ImGui::SetNextItemWidth(-1);
             ImGui::InputTextWithHint("##flt", tr("filter..."), filter, sizeof filter);
-            const std::string f = lower_utf8(filter);
-            for (size_t oi = 0; oi < it.options.size(); ++oi) {
-                const std::string lo = f.empty() ? std::string() : lower_utf8(it.options[oi] + " " + tr(it.options[oi]));
-                if (!f.empty() && lo.find(f) == std::string::npos) continue;
-                ImGui::PushID((int)oi);
-                if (ImGui::Selectable(tr(it.options[oi]).c_str(), it.options[oi] == shown)) select_pick(it, oi);
-                combo_item_tip(tr(it.options[oi]).c_str(), listW);
-                ImGui::PopID();
-            }
+            select_entries(it, filter, shown, listW);
             ImGui::EndCombo();
         }
         ctrl_l = va.x - 12 * K;

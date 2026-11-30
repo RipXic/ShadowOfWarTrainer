@@ -6,6 +6,7 @@
 #include "common.h"
 #include <set>
 #include <fstream>
+#include <mutex>
 
 namespace wb {
 namespace {
@@ -328,7 +329,12 @@ json sow_cmd_army_lists(const json& a) {
     if (which == "names") { for (auto& l : data_lines("orc_names.txt")) { auto c = cols(l); if (c.size() >= 3) txt += c[1] + "\t(" + c[2] + ")\n"; } }
     else if (which == "roles") { for (auto& l : data_lines("orc_roles_titles.txt")) { auto c = cols(l); if (c.size() >= 3 && !c[2].empty()) txt += c[0] + " - " + c[2] + "\n"; } }
     else if (which == "gear") { for (auto& l : data_lines("orc_gear_items.txt")) { auto c = cols(l); if (c.size() >= 3 && (f.empty() || c[0].find(f) != std::string::npos)) txt += c[1] + " (" + c[0] + (c[2] != "0" ? ", priority " + c[2] : "") + ")\n"; } }
-    else return fail("BAD_ARGS", "list: names | roles | gear");
+    else if (which == "items") {              // Give Item list: every item record name (data\items.txt), built once
+        static std::string all; static std::once_flag once;
+        std::call_once(once, [] { for (auto& l : data_lines("items.txt")) all += l + "\n"; });
+        txt = all;
+    }
+    else return fail("BAD_ARGS", "list: names | roles | gear | items");
     return ok({ {"text", txt} });
 }
 } // namespace wb
