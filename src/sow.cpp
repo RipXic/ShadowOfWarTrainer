@@ -37,11 +37,23 @@ std::atomic<uint64_t> g_calls{0};
 thread_local int t_depth = 0;             // >0 while inside a game pcall or our own work: no nested ticks
 ULONGLONG g_last_tick = 0;
 
+// 2026-12-13 (Nexus bug: crash a few seconds after opening Loot / Army, "AISpawnerAmbientSet", "Failed to create a
+// script group in the VM"): the game's outermost lua_pcall runs on many lua_States - the main one plus short-lived
+// coroutines (ambient spawners, ...), all on the same thread. The tick used whichever state was calling, so panel
+// script getters and sow_lib.hks ran on a spawner's coroutine, with that call's arguments already on its stack.
+// Now the tick runs only when the caller is the VM's main state: global state = [L+0x10]; [G+0x50] and [G+0xA8]
+// both hold the main state (verified 1.0.8874: constant for 283k reads, while [G+0x138] follows the running state).
+static bool is_main_state(uintptr_t L) {
+    uintptr_t G = 0, a = 0, b = 0;
+    if (!safe_read(L + 0x10, &G, 8) || !G || !safe_read(G + 0x50, &a, 8) || !safe_read(G + 0xA8, &b, 8)) return true;
+    if (!a || a != b) return true;        // layout not as expected: keep the old behaviour rather than never ticking
+    return a == L;
+}
 int __fastcall hk_pcall(uintptr_t L, int nargs, int nres, int errf) {
     ++g_calls;
     if (t_depth == 0 && !core_stopping()) {
         const ULONGLONG now = GetTickCount64();
-        if (now != g_last_tick) {         // ~once per timer step (15.6 ms), only from an outermost call
+        if (now != g_last_tick && is_main_state(L)) {   // ~once per timer step (15.6 ms), outermost call, main state only
             g_last_tick = now; g_L = L;
             ++t_depth; engine_tick_here(); --t_depth;
         }

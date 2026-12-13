@@ -535,6 +535,43 @@ static void archive_crash(const std::string& dir) {
     g_crash_total = total;
 }
 
+// ------------------------------------------------------------------ hook pages near the game code
+// Code hooks jump with a 5-byte rel32, so their stubs must lie within +-2 GB of the exe. 2026-12-13: in a session
+// with a large save there was NO free memory left within +-1.75 GB of the exe once the world had loaded, so Infinite
+// Health failed with "no memory near the game code" (Nexus report, reproduced here). One 64 KB block is now reserved
+// right when the trainer loads, before the game fills that space; hooks take their 4 KB pages from it.
+static uint8_t* g_near_pool = nullptr;
+static std::atomic<int> g_near_used{ 0 };
+static constexpr int kNearPages = 16;
+static void reserve_near_pool() {
+    const uintptr_t gb = game_base(); if (!gb) return;
+    uint32_t img = 0; IMAGE_DOS_HEADER dos{}; IMAGE_NT_HEADERS64 nt{};
+    if (safe_read(gb, &dos, sizeof dos) && safe_read(gb + dos.e_lfanew, &nt, sizeof nt)) img = nt.OptionalHeader.SizeOfImage;
+    const uintptr_t gran = 0x10000, lo = gb & ~(gran - 1), hi = (gb + img + gran - 1) & ~(gran - 1);
+    for (uintptr_t d = 0; d < 0x60000000 && !g_near_pool; d += gran)
+        for (int s = 0; s < 2 && !g_near_pool; ++s) {
+            const uintptr_t p = s ? hi + d : lo - gran - d;
+            g_near_pool = (uint8_t*)VirtualAlloc((void*)p, kNearPages * 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+        }
+    if (g_near_pool) log("[hooks] reserved hook memory near the game code at %s", hexstr((uintptr_t)g_near_pool).c_str());
+    else log("[hooks] could not reserve hook memory near the game code (error %lu)", GetLastError());
+}
+uint8_t* near_code_page(uintptr_t at) {
+    if (g_near_pool) {
+        const int i = g_near_used++;
+        if (i < kNearPages) { uint8_t* p = g_near_pool + (size_t)i * 0x1000; if (llabs((intptr_t)p - (intptr_t)at) < 0x7FF00000LL) return p; }
+    }
+    // pool used up or not reserved: search now (may fail late in a session, see above)
+    SYSTEM_INFO si; GetSystemInfo(&si); const uintptr_t gran = si.dwAllocationGranularity, base = at & ~(gran - 1);
+    for (uintptr_t d = gran; d < 0x70000000; d += gran)
+        for (int s = 0; s < 2; ++s) {
+            const uintptr_t p = s ? base + d : base - d;
+            if (void* m = VirtualAlloc((void*)p, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE)) return (uint8_t*)m;
+        }
+    log("[hooks] no memory near the game code (error %lu)", GetLastError());
+    return nullptr;
+}
+
 // ------------------------------------------------------------------ entry
 static DWORD WINAPI init_thread(LPVOID) {
     char path[MAX_PATH]; GetModuleFileNameA(g_self, path, MAX_PATH);
@@ -550,6 +587,7 @@ static DWORD WINAPI init_thread(LPVOID) {
     log("%s (saved crash logs: %d, in logs\\crashes)", kSessionStart, g_crash_total.load());
     if (g_prev_crashed) log("[session] the previous game session ended unexpectedly - its log was saved in logs\\crashes");
     load_config();
+    reserve_near_pool();            // before the game fills the address space around its exe
     MH_Initialize();
     log("Waiting for the game window (the exe unpacks itself first)...");
     if (!wait_game_window()) return 0;   // launcher stub: it relaunches the real game and exits

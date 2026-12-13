@@ -585,13 +585,7 @@ void chain_boot_tick() {
 // ([P+0x26A8], refreshed every tick) xmm2 = max ([rbx+0x428]) first. Everyone else takes damage normally.
 namespace {
 uint8_t* g_god_stub = nullptr; uintptr_t g_god_site = 0; uint8_t g_god_orig[11] = {}; bool g_god_tick = false;
-uint8_t* god_alloc_near(uintptr_t at) {
-    SYSTEM_INFO si; GetSystemInfo(&si); const uintptr_t gran = si.dwAllocationGranularity, base = at & ~(gran - 1);
-    for (uintptr_t d = gran; d < 0x70000000; d += gran)
-        for (int sgn = 0; sgn < 2; ++sgn) { const uintptr_t q = sgn ? base + d : base - d;
-            if (void* m = VirtualAlloc((void*)q, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE)) return (uint8_t*)m; }
-    return nullptr;
-}
+uint8_t* god_alloc_near(uintptr_t at) { return near_code_page(at); }   // core.cpp: reserved at startup
 void god_tick() {
     if (!g_god_stub) return;
     uintptr_t root = 0, P = 0, H = 0; const uintptr_t gb = game_base();

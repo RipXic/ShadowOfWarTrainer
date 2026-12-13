@@ -22,7 +22,7 @@ using json = nlohmann::json;
 #define WB_PRODUCT_UP "SHADOW OF WAR TRAINER"
 namespace wb {
 
-constexpr const char* kVersion = "1.2.3";
+constexpr const char* kVersion = "1.2.4";
 constexpr const char* kGameExe = "ShadowOfWar.exe";
 
 struct Config {
@@ -99,6 +99,7 @@ json sow_cmd_loot_filter_options(const json& a); json sow_cmd_loot_options(const
 json sow_cmd_inv(const json& a); json sow_cmd_item(const json& a); json sow_cmd_item_add(const json& a); json sow_cmd_health(const json& a); json sow_cmd_skill_menu_unlock(const json& a); json sow_cmd_chain_tweak(const json& a); json sow_cmd_health_lock(const json& a); json sow_cmd_rage_refill(const json& a); bool sow_game_supported(); json sow_cmd_instant_dominate(const json& a); json sow_cmd_dominate_fast(const json& a); void god_restore(); void chain_boot_tick(); void skill_menu_restore(); json sow_cmd_item_remove(const json& a); json sow_cmd_item_set(const json& a); json sow_cmd_items(const json& a); json sow_cmd_level(const json& a); json sow_cmd_owned(const json& a); json sow_cmd_skill_activate(const json& a); json sow_cmd_skills_all(const json& a); json sow_cmd_raise_dead(const json& a); json sow_cmd_raise_captains(const json& a); json sow_cmd_skill_compat(const json& a);  // sow_prog.cpp
 json sow_cmd_army(const json& a); json sow_cmd_orc(const json& a); json sow_cmd_orc_level(const json& a); json sow_cmd_orc_reward(const json& a); json sow_cmd_orc_follower(const json& a); json sow_cmd_orc_bodyguard(const json& a); json sow_cmd_orc_intel(const json& a); json sow_cmd_orc_personality(const json& a); json sow_cmd_orc_build(const json& a); json sow_cmd_rewards(const json& a); json sow_cmd_builders(const json& a); json sow_cmd_army_options(const json& a); json sow_cmd_orc_card(const json& a); json sow_cmd_orc_gear(const json& a); json sow_cmd_orc_give_item(const json& a); json sow_cmd_orc_role(const json& a); json sow_cmd_orc_rename(const json& a); json sow_cmd_orc_rarity(const json& a); json sow_cmd_army_lists(const json& a); json sow_cmd_spawn_captain(const json& a); json sow_cmd_spawn_status(const json& a); json sow_cmd_spawn_options(const json& a);  // sow_army.cpp
 json guarded_call(uintptr_t fn, const std::vector<uint64_t>& args, const std::string& ret, bool quiet = false);
+uint8_t* near_code_page(uintptr_t at);   // core.cpp: a 4 KB RWX page within +-2 GB of the exe for hook stubs (reserved at startup)
 // fault details of a guarded game call (calls.cpp): instruction, access kind (0 read, 1 write, 8 exec), address
 struct FaultInfo { DWORD code = 0; uintptr_t at = 0; int rw = -1; uintptr_t addr = 0; };
 int fault_filter(EXCEPTION_POINTERS* ep, FaultInfo* fi); std::string fault_text(const FaultInfo& f);

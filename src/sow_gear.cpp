@@ -721,15 +721,7 @@ uintptr_t __fastcall hk_loot_pick(uintptr_t a, uintptr_t b, uintptr_t c) {
     }
     return r;
 }
-uint8_t* alloc_near(uintptr_t at) {
-    SYSTEM_INFO si; GetSystemInfo(&si); const uintptr_t gran = si.dwAllocationGranularity, base = at & ~(gran - 1);
-    for (uintptr_t d = gran; d < 0x70000000; d += gran)
-        for (int s = 0; s < 2; ++s) {
-            const uintptr_t p = s ? base + d : base - d;
-            if (void* m = VirtualAlloc((void*)p, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE)) return (uint8_t*)m;
-        }
-    return nullptr;
-}
+uint8_t* alloc_near(uintptr_t at) { return near_code_page(at); }   // core.cpp: reserved at startup
 void put_rel(uintptr_t site, uintptr_t target) {
     const int32_t rel = (int32_t)((intptr_t)target - (intptr_t)(site + 5)); DWORD old;
     VirtualProtect((void*)(site + 1), 4, PAGE_EXECUTE_READWRITE, &old); memcpy((void*)(site + 1), &rel, 4);
@@ -822,6 +814,11 @@ json sow_cmd_loot_filter_options(const json& a) {
 json sow_cmd_loot_options(const json& a) {
     const std::string fk = a.value("kind", std::string("Any")), fr = a.value("rarity", std::string("Any"));
     return run_on_main([fk, fr]() -> json {
+        // the panel asks every 1.5 s while Loot / Inventory is open; the gear table and names never change in a
+        // session, so each filter's list is built once (was ~5-7 ms on the game's script thread every time)
+        static std::map<std::string, json> s_cache;
+        const std::string key = fk + "|" + fr;
+        if (auto c = s_cache.find(key); c != s_cache.end()) return ok(c->second);
         std::vector<std::string> v;
         for (auto& r : table_records(kTblNemGear)) {
             const uintptr_t it = rec_ref(r.second, kNgItem); if (!it) continue;
@@ -834,7 +831,9 @@ json sow_cmd_loot_options(const json& a) {
             v.push_back(labelled(iname + (fx.empty() ? "" : ": " + fx), r.first));
         }
         std::sort(v.begin(), v.end()); std::string t; for (auto& x : v) t += x + "\n";
-        return ok({ {"text", t}, {"count", v.size()} });
+        json d = { {"text", t}, {"count", v.size()} };
+        if (!v.empty()) s_cache[key] = d;               // an empty list (table not loaded yet) is asked again
+        return ok(d);
     }, 8000);
 }
 // SOW.LOOT_SET {on, gear, chance, template}
